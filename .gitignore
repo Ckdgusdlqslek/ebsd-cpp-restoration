@@ -1,0 +1,9 @@
+# Compiled hello-world executable
+/hello
+
+# CMake build directories
+/build/
+/build-*/
+
+# Generated experiment outputs
+/outputs/

@@ -1,0 +1,13 @@
+{
+  "name": "EBSD C++ Development",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-vscode.cpptools",
+        "ms-vscode.cmake-tools"
+      ]
+    }
+  },
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y build-essential cmake git libopencv-dev libeigen3-dev libgtest-dev"
+}

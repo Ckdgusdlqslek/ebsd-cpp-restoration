@@ -7,3 +7,5 @@
 
 # Generated experiment outputs
 /outputs/
+# Local test image
+/data/sample.jpg

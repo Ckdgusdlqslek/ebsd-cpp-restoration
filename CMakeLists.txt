@@ -41,3 +41,23 @@ target_link_libraries(
 
 include(GoogleTest)
 gtest_discover_tests(test_stats)
+# Rotation core
+target_sources(ebsd_core PRIVATE src/rotation.cpp)
+
+add_executable(rotation_check src/rotation_check.cpp)
+target_link_libraries(rotation_check PRIVATE ebsd_core)
+
+add_executable(test_rotation tests/test_rotation.cpp)
+target_link_libraries(
+    test_rotation PRIVATE ebsd_core GTest::gtest_main
+)
+gtest_discover_tests(test_rotation)
+
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(
+    NAME rotation_python_cpp_parity
+    COMMAND
+        ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/python/check_rotation_parity.py
+        --exe $<TARGET_FILE:rotation_check>
+)

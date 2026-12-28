@@ -13,7 +13,9 @@
 
 namespace ebsd_restore {
 
-cv::Mat exemplar_refine(
+namespace {
+
+void validate(
     const cv::Mat& prediction,
     const cv::Mat& mask,
     const ExemplarOptions& options
@@ -39,6 +41,16 @@ cv::Mat exemplar_refine(
     if (options.search_radius < 0) {
         throw std::invalid_argument("search_radius must be non-negative.");
     }
+}
+
+}  // namespace
+
+cv::Mat exemplar_refine(
+    const cv::Mat& prediction,
+    const cv::Mat& mask,
+    const ExemplarOptions& options
+) {
+    validate(prediction, mask, options);
 
     const int rows = mask.rows;
     const int cols = mask.cols;
@@ -58,15 +70,30 @@ cv::Mat exemplar_refine(
         return prediction.clone();
     }
 
+    const bool euclidean = options.rule == ExemplarRule::kEuclideanPatch;
     const int pad = options.patch_size / 2;
     const int radius = options.search_radius;
 
-    std::vector<cv::Matx33d> rotation(static_cast<std::size_t>(rows) * cols);
-    for (int y = 0; y < rows; ++y) {
-        const auto* row = prediction.ptr<cv::Vec3d>(y);
-        for (int x = 0; x < cols; ++x) {
-            rotation[static_cast<std::size_t>(y) * cols + x] =
-                euler_to_rotation(EulerNormalized{row[x][0], row[x][1], row[x][2]});
+    std::vector<cv::Matx33d> rotation;
+    if (euclidean) {
+        for (int y = 0; y < rows; ++y) {
+            const auto* row = prediction.ptr<cv::Vec3d>(y);
+            for (int x = 0; x < cols; ++x) {
+                if (!std::isfinite(row[x][0]) || !std::isfinite(row[x][1]) ||
+                    !std::isfinite(row[x][2])) {
+                    throw std::invalid_argument("Prediction values must be finite.");
+                }
+            }
+        }
+    } else {
+        rotation.resize(static_cast<std::size_t>(rows) * cols);
+        for (int y = 0; y < rows; ++y) {
+            const auto* row = prediction.ptr<cv::Vec3d>(y);
+            for (int x = 0; x < cols; ++x) {
+                rotation[static_cast<std::size_t>(y) * cols + x] = euler_to_rotation(
+                    EulerNormalized{row[x][0], row[x][1], row[x][2]}
+                );
+            }
         }
     }
 
@@ -75,16 +102,18 @@ cv::Mat exemplar_refine(
         return result;
     }
 
-    // A source needs its whole patch known (and inside the image).
+    // Misorientation rule: a source needs its whole patch known.
     std::vector<unsigned char> valid_source(static_cast<std::size_t>(rows) * cols, 0);
     for (int si = pad; si < rows - pad; ++si) {
         for (int sj = pad; sj < cols - pad; ++sj) {
-            bool ok = true;
-            for (int a = -pad; a <= pad && ok; ++a) {
-                for (int b = -pad; b <= pad; ++b) {
-                    if (mask.at<unsigned char>(si + a, sj + b) != 0) {
-                        ok = false;
-                        break;
+            bool ok = mask.at<unsigned char>(si, sj) == 0;
+            if (ok && !euclidean) {
+                for (int a = -pad; a <= pad && ok; ++a) {
+                    for (int b = -pad; b <= pad; ++b) {
+                        if (mask.at<unsigned char>(si + a, sj + b) != 0) {
+                            ok = false;
+                            break;
+                        }
                     }
                 }
             }
@@ -103,7 +132,7 @@ cv::Mat exemplar_refine(
                 offsets.clear();
                 for (int a = -pad; a <= pad; ++a) {
                     for (int b = -pad; b <= pad; ++b) {
-                        if (mask.at<unsigned char>(i + a, j + b) == 1) {
+                        if (euclidean || mask.at<unsigned char>(i + a, j + b) == 1) {
                             offsets.emplace_back(a, b);
                         }
                     }
@@ -125,20 +154,35 @@ cv::Mat exemplar_refine(
                         }
 
                         double dist = 0.0;
-                        for (const auto& off : offsets) {
-                            const auto& ra =
-                                rotation[static_cast<std::size_t>(i + off.first) * cols + (j + off.second)];
-                            const auto& rb =
-                                rotation[static_cast<std::size_t>(si + off.first) * cols + (sj + off.second)];
-                            double trace = 0.0;
-                            for (int k = 0; k < 9; ++k) {
-                                trace += ra.val[k] * rb.val[k];
+                        if (euclidean) {
+                            for (const auto& off : offsets) {
+                                const auto& p =
+                                    prediction.at<cv::Vec3d>(i + off.first, j + off.second);
+                                const auto& q =
+                                    prediction.at<cv::Vec3d>(si + off.first, sj + off.second);
+                                for (int c = 0; c < 3; ++c) {
+                                    const double d = p[c] - q[c];
+                                    dist += d * d;
+                                }
                             }
-                            const double c = std::clamp((trace - 1.0) / 2.0, -1.0, 1.0);
-                            const double angle = std::acos(c);
-                            dist += angle * angle;
+                        } else {
+                            for (const auto& off : offsets) {
+                                const auto& ra =
+                                    rotation[static_cast<std::size_t>(i + off.first) * cols +
+                                             (j + off.second)];
+                                const auto& rb =
+                                    rotation[static_cast<std::size_t>(si + off.first) * cols +
+                                             (sj + off.second)];
+                                double trace = 0.0;
+                                for (int k = 0; k < 9; ++k) {
+                                    trace += ra.val[k] * rb.val[k];
+                                }
+                                const double c = std::clamp((trace - 1.0) / 2.0, -1.0, 1.0);
+                                const double angle = std::acos(c);
+                                dist += angle * angle;
+                            }
+                            dist /= static_cast<double>(offsets.size());
                         }
-                        dist /= static_cast<double>(offsets.size());
 
                         if (dist < best) {
                             best = dist;

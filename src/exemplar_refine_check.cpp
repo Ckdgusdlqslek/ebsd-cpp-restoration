@@ -28,7 +28,7 @@ double read_double(std::istream& in) {
 int main(int argc, char* argv[]) {
     if (argc != 2) {
         std::cerr << "Usage: exemplar_refine_check input.txt\n"
-                  << "Format: rows cols patch radius min_hole_pixels, then\n"
+                  << "Format: rows cols patch radius min_hole_pixels rule, then\n"
                   << "rows*cols lines of: mask f1 f2 f3 (row-major).\n";
         return 2;
     }
@@ -45,6 +45,12 @@ int main(int argc, char* argv[]) {
         options.patch_size = static_cast<int>(read_double(in));
         options.search_radius = static_cast<int>(read_double(in));
         options.min_hole_pixels = static_cast<std::size_t>(read_double(in));
+        const int rule = static_cast<int>(read_double(in));
+        if (rule != 0 && rule != 1) {
+            throw std::invalid_argument("rule must be 0 or 1.");
+        }
+        options.rule = rule == 1 ? ebsd_restore::ExemplarRule::kEuclideanPatch
+                                 : ebsd_restore::ExemplarRule::kMisorientationHoleOnly;
         if (rows <= 0 || cols <= 0) {
             throw std::invalid_argument("rows and cols must be positive.");
         }

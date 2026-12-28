@@ -1,27 +1,49 @@
 # ebsd-cpp-restoration
 
-C++ evaluation utilities for the EBSD inpainting work
+C++ evaluation and post-processing utilities for the EBSD inpainting work
 "Misorientation-Guided Inpainting of Electron Backscatter Diffraction Maps
-with a Differentiable Crystallographic Loss". The Python and training code
-live in the original notebook; this repository ports and checks pieces of it
-in C++.
+with a Differentiable Crystallographic Loss". The training code and the
+network live in the original Python notebook; this repository ports and
+checks the surrounding pieces in C++.
 
 ## Status
 
 Implemented and tested:
 
-- Bunge Euler (normalized) to rotation matrix, passive convention.
+- Normalized Bunge Euler to rotation matrix (passive convention, paper eq. R).
 - Rotation angle between two orientations, without symmetry reduction.
 - Masked AMD over a 2D orientation map, in radians.
 - Chordal L2 mean of rotation matrices (SVD with determinant correction).
-- Rotation matrix to normalized Euler, with gimbal-lock handling.
+- Rotation matrix to normalized Euler, with gimbal-lock handling (eps = 0.02).
+- Test-time-augmentation fusion: per-pixel chordal mean of K predictions in
+  the hole, observed pixels copied unchanged.
+- Exemplar refinement, omega = 0 variant (squared misorientation over the hole
+  positions of a 5x5 patch, search radius 20).
 
-Not implemented: exemplar refinement, NS inpainting in rotation space,
-network inference, and the full test-time-augmentation pipeline.
+Not implemented: the network and its inference, the spatial rotation of
+inputs and predictions, Navier-Stokes inpainting in rotation space, and a GPU
+version of the exemplar stage. No timing has been measured, and the exemplar
+code is not optimized.
 
-These checks compare C++ with an equation-based Python reference and with
-small fixtures generated with the notebook's functions. They do not reproduce any result of the
-paper. See docs/equations_to_code.md for conventions and verification scope.
+## What the checks do and do not show
+
+Each piece has C++ unit tests and a comparison with a reference: an
+equation-based Python implementation and/or small fixtures computed with the
+notebook's own functions on synthetic random inputs. All comparisons agree
+within the stated tolerances. They do not reproduce any table or figure of the
+paper, and they use no real EBSD scans or trained-model outputs.
+
+Two points to keep in mind:
+
+- The notebook has two exemplar implementations. The CPU version matches the
+  paper's equation and is what is ported here. The GPU version installed later
+  in the notebook uses a different distance (plain Euclidean differences over
+  the whole patch). Which one produced the paper's numbers is not established.
+- The notebook defines a float32 and a float64 variant of its masked AMD; they
+  differ by up to about 8e-7 rad on the test inputs.
+
+See docs/equations_to_code.md for conventions, formulas, tolerances and the
+full verification scope.
 
 ## Build and test
 
@@ -34,12 +56,12 @@ cmake --build build --parallel 2
 ctest --test-dir build --output-on-failure
 ```
 
-Expected: all tests pass (43 at the time of writing).
+Expected: all tests pass (58 at the time of writing).
 
 ## Layout
 
 - include/ebsd_restore, src: library and small command-line checkers
-- tests: C++ unit tests and the notebook fixture (tests/data)
-- python: Python reference and parity scripts
+- tests: C++ unit tests; tests/data holds the notebook fixtures
+- python: Python references and comparison scripts
 - tools: fixture export script
 - docs: equation-to-code notes

@@ -1,11 +1,10 @@
 """Python/C++ comparison for exemplar refinement (omega = 0).
 
-Reference: the notebook's exemplar_patch_matching_numba (Cell 13: squared
-misorientation over the hole positions of the query patch), run in float64
-on synthetic random maps (tests/data/exemplar_fixture.json). The reference
-outputs are copies of source pixels, so the comparison is exact. Inputs have
-no near-ties. The notebook's later GPU variant (Cell 23/24) uses a different
-distance and is NOT what this checks.
+Fixture cases carry: rows, cols, patch, radius, min_hole_pixels, an optional
+rule (0 = paper's misorientation rule, 1 = notebook GPU Euclidean rule), a
+mask, the prediction map, and the reference output ("reference_output", or
+"notebook_output" in the older fixture). The fixture may set "tolerance"
+(default 1e-12). Synthetic random maps only.
 """
 
 import argparse
@@ -14,13 +13,11 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-TOLERANCE = 1e-12
-
 
 def write_case(path, case):
     lines = [
         f"{case['rows']} {case['cols']} {case['patch']} {case['radius']} "
-        f"{case['min_hole_pixels']}"
+        f"{case['min_hole_pixels']} {case.get('rule', 0)}"
     ]
     for m, p in zip(case["mask"], case["prediction"]):
         lines.append(
@@ -37,6 +34,7 @@ def main():
     exe = str(Path(args.exe).resolve())
 
     fixture = json.loads(Path(args.fixture).read_text())
+    tolerance = fixture.get("tolerance", 1e-12)
     changed_total = 0
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -55,18 +53,19 @@ def main():
             if len(values) != 3 * n:
                 raise RuntimeError("Unexpected C++ output size.")
 
+            reference = case.get("reference_output", case.get("notebook_output"))
             changed = 0
             for i in range(n):
                 got = values[3 * i : 3 * i + 3]
-                want = case["notebook_output"][i]
-                if max(abs(a - b) for a, b in zip(got, want)) > TOLERANCE:
+                want = reference[i]
+                if max(abs(a - b) for a, b in zip(got, want)) > tolerance:
                     raise RuntimeError(
                         f"Mismatch in {case['name']}[{i}]: cpp={got}, "
-                        f"notebook={want}"
+                        f"reference={want}"
                     )
                 if got != case["prediction"][i]:
                     changed += 1
-            if changed != case["changed_pixels"]:
+            if "changed_pixels" in case and changed != case["changed_pixels"]:
                 raise RuntimeError(
                     f"{case['name']}: changed {changed} pixels, "
                     f"expected {case['changed_pixels']}"
@@ -75,7 +74,7 @@ def main():
 
     print(f"Cases checked: {len(fixture['cases'])}")
     print(f"Refined (changed) pixels compared: {changed_total}")
-    print("C++ exemplar refinement matches notebook fixture.")
+    print("C++ exemplar refinement matches the fixture.")
 
 
 if __name__ == "__main__":

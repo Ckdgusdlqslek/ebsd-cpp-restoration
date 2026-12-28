@@ -231,12 +231,12 @@ set(NS_FIXTURE
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/rotation_space_ns_fixture.json)
 set(NS_PARITY_ARGS "")
 if(OpenCV_VERSION VERSION_LESS 4.10)
-    # opencv issue 25389: inpaint is wrong for holes touching the top or left
-    # image border before OpenCV 4.10.
-    list(APPEND NS_PARITY_ARGS --skip-top-left-border)
+    # opencv issue 25389: before OpenCV 4.10 inpaint is wrong for holes close
+    # to the top or left image border.
+    list(APPEND NS_PARITY_ARGS --skip-near-top-left-border)
     message(STATUS
         "OpenCV ${OpenCV_VERSION} < 4.10: the rotation-space NS fixture skips "
-        "cases whose holes touch the top or left border.")
+        "cases whose holes are close to the top or left border.")
 endif()
 if(EXISTS ${NS_FIXTURE})
     add_test(

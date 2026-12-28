@@ -63,9 +63,9 @@ ctest --test-dir build --output-on-failure
 
 Expected: all tests pass (68 at the time of writing).
 
-OpenCV before 4.10 inpaints wrongly where holes touch the top or left image
-border (opencv issue 25389); the rotation-space NS comparison skips those
-cases on older versions. Use OpenCV 4.10 or newer to match the notebook at
+OpenCV before 4.10 inpaints wrongly where holes are close to the top or left
+image border (opencv issue 25389); the rotation-space NS comparison skips
+those cases on older versions. Use OpenCV 4.10 or newer to match the notebook at
 borders.
 
 ## Layout

@@ -5,9 +5,10 @@ and "reference_output" from the notebook's ns_rotspace. The fixture sets the
 comparison "tolerance". Euler channels 0 and 2 are compared as circular
 distances (a value of 0.0 and 1.0 is the same angle). Synthetic maps only.
 
-Cases flagged "touches_top_left_border" have hole pixels in row 0 or column
-0. OpenCV before 4.10 inpaints those wrongly (opencv issue 25389), so with
---skip-top-left-border they are not compared.
+Cases flagged "near_top_left_border" have a hole pixel closer than
+radius + 3 to the top row or the left column. OpenCV before 4.10 inpaints
+such holes wrongly (opencv issue 25389), so with --skip-near-top-left-border
+they are not compared.
 """
 
 import argparse
@@ -33,7 +34,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", default="build/rotation_space_ns_check")
     parser.add_argument("--fixture", default="tests/data/rotation_space_ns_fixture.json")
-    parser.add_argument("--skip-top-left-border", action="store_true")
+    parser.add_argument("--skip-near-top-left-border", action="store_true")
     args = parser.parse_args()
     exe = str(Path(args.exe).resolve())
 
@@ -47,7 +48,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "case.txt"
         for case in fixture["cases"]:
-            if args.skip_top_left_border and case.get("touches_top_left_border"):
+            if args.skip_near_top_left_border and case.get("near_top_left_border"):
                 skipped.append(case["name"])
                 continue
             checked += 1
@@ -78,7 +79,7 @@ def main():
         raise RuntimeError("No case was compared.")
     if skipped:
         print(
-            "Skipped (hole touches top/left border, OpenCV < 4.10 is wrong "
+            "Skipped (hole near the top/left border, OpenCV < 4.10 is wrong "
             "there): " + ", ".join(skipped)
         )
     print(f"Cases checked: {checked}")

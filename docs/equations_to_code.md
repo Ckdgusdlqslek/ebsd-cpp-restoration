@@ -224,7 +224,7 @@ matrix instead.
 
 Verification: 5 unit tests (uniform orientation, known pixels unchanged,
 empty hole, a hole between phi1 = 0.98 and phi1 = 0.02 that is filled near 0
-instead of 0.5, invalid inputs) and 9 synthetic cases (421 hole pixels)
+instead of 0.5, invalid inputs) and 14 synthetic cases (672 hole pixels)
 compared with the notebook function run on OpenCV 4.11.0. Tolerance 2e-4;
 Euler channels 0 and 2 are compared circularly. The reference is float32;
 the C++ result is float64. The inpainting works on uint16 values, so one
@@ -232,13 +232,15 @@ quantization step (about 3e-5 in a matrix entry) can change a normalized
 Euler value by up to about 1e-4. A wrong inpainting radius changes the
 result by about 0.14, so the tolerance still catches real errors.
 
-OpenCV version: before 4.10, cv::inpaint is wrong where hole pixels touch the
-top or left image border (opencv issue 25389, fixed in 4.10.0). On OpenCV
-4.6.0 such a hole pixel differed from the 4.11.0 reference by about 5e-3 (a
-hole in column 0 surrounded by one uniform orientation came out about 0.9
-degrees off). The 3 fixture cases whose holes touch the top or left border
-are therefore skipped when CMake finds OpenCV older than 4.10; the other 6
-cases are compared. Using the 1-pixel-border workaround from the issue on a
-fixed OpenCV changes the result by up to 7e-3, so the code does not apply
-it. For results that match the notebook at image borders, build against
-OpenCV 4.10 or newer. No real EBSD data is involved.
+OpenCV version: before 4.10, cv::inpaint is wrong near the top and left image
+border (opencv issue 25389, fixed in 4.10.0). On OpenCV 4.6.0 a hole in
+column 0 surrounded by one uniform orientation came out about 0.9 degrees
+off, and with radius 5 a hole at row 2 (not touching the border) differed from
+the 4.11.0 reference by about 4e-3. The exact extent of the affected zone is
+not established; the fixture therefore flags every case with a hole pixel
+closer than radius + 3 to the top row or left column (8 of 14 cases). CMake
+skips these cases when it finds OpenCV older than 4.10 and compares the other
+6 cases (295 hole pixels). The 1-pixel-border workaround from the issue
+changes the result by up to 7e-3 on a fixed OpenCV, so the code does not
+apply it. For results that match the notebook near the image border, build
+against OpenCV 4.10 or newer. No real EBSD data is involved.

@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 #include <opencv2/core.hpp>
 
+#include <algorithm>
 #include <limits>
 #include <stdexcept>
 
@@ -127,4 +128,101 @@ TEST(ExemplarRefine, InvalidInputsAreRejected) {
     cv::Mat with_nan = scene.prediction.clone();
     with_nan.at<cv::Vec3d>(2, 2)[0] = std::numeric_limits<double>::quiet_NaN();
     EXPECT_THROW(exemplar_refine(with_nan, scene.mask), std::invalid_argument);
+}
+
+TEST(ExemplarRefineEuclidean, SourcePatchMayContainHolePixels) {
+    // 7x7 map with a single hole pixel in the middle: every candidate centre
+    // has a patch that covers the hole. The misorientation rule needs a fully
+    // known source patch and keeps the prediction; the Euclidean rule copies
+    // a known neighbouring pixel.
+    cv::Mat prediction(7, 7, CV_64FC3);
+    for (int y = 0; y < 7; ++y) {
+        for (int x = 0; x < 7; ++x) {
+            prediction.at<cv::Vec3d>(y, x) = cv::Vec3d(
+                0.05 + 0.11 * y, 0.10 + 0.07 * x, 0.90 - 0.06 * (x + y));
+        }
+    }
+    cv::Mat mask(7, 7, CV_8UC1, cv::Scalar(0));
+    mask.at<unsigned char>(3, 3) = 1;
+    const cv::Vec3d original = prediction.at<cv::Vec3d>(3, 3);
+
+    const auto paper = exemplar_refine(prediction, mask);
+    EXPECT_EQ(paper.at<cv::Vec3d>(3, 3), original);
+
+    ExemplarOptions options;
+    options.rule = ebsd_restore::ExemplarRule::kEuclideanPatch;
+    const auto gpu_rule = exemplar_refine(prediction, mask, options);
+    EXPECT_NE(gpu_rule.at<cv::Vec3d>(3, 3), original);
+}
+
+TEST(ExemplarRefineEuclidean, MatchesBruteForceReference) {
+    const int rows = 16;
+    const int cols = 14;
+    const int pad = 2;
+    const int radius = 6;
+
+    cv::Mat prediction(rows, cols, CV_64FC3);
+    cv::Mat mask(rows, cols, CV_8UC1, cv::Scalar(0));
+    unsigned int state = 12345u;
+    auto next = [&state]() {
+        state = state * 1664525u + 1013904223u;
+        return static_cast<double>(state >> 8) / static_cast<double>(1u << 24);
+    };
+    for (int y = 0; y < rows; ++y) {
+        for (int x = 0; x < cols; ++x) {
+            prediction.at<cv::Vec3d>(y, x) = cv::Vec3d(next(), next(), next());
+        }
+    }
+    for (int y = 6; y < 9; ++y) {
+        for (int x = 5; x < 9; ++x) {
+            mask.at<unsigned char>(y, x) = 1;
+        }
+    }
+
+    ExemplarOptions options;
+    options.search_radius = radius;
+    options.rule = ebsd_restore::ExemplarRule::kEuclideanPatch;
+    const auto result = exemplar_refine(prediction, mask, options);
+
+    for (int i = 0; i < rows; ++i) {
+        for (int j = 0; j < cols; ++j) {
+            const bool interior = i >= pad && i < rows - pad && j >= pad && j < cols - pad;
+            if (mask.at<unsigned char>(i, j) == 0 || !interior) {
+                EXPECT_EQ(result.at<cv::Vec3d>(i, j), prediction.at<cv::Vec3d>(i, j));
+                continue;
+            }
+            double best = std::numeric_limits<double>::infinity();
+            cv::Vec3d expected = prediction.at<cv::Vec3d>(i, j);
+            for (int si = std::max(pad, i - radius); si < std::min(rows - pad, i + radius + 1); ++si) {
+                for (int sj = std::max(pad, j - radius); sj < std::min(cols - pad, j + radius + 1); ++sj) {
+                    if (mask.at<unsigned char>(si, sj) != 0) {
+                        continue;
+                    }
+                    double dist = 0.0;
+                    for (int a = -pad; a <= pad; ++a) {
+                        for (int b = -pad; b <= pad; ++b) {
+                            const cv::Vec3d d = prediction.at<cv::Vec3d>(i + a, j + b) -
+                                                prediction.at<cv::Vec3d>(si + a, sj + b);
+                            dist += d.dot(d);
+                        }
+                    }
+                    if (dist < best) {
+                        best = dist;
+                        expected = prediction.at<cv::Vec3d>(si, sj);
+                    }
+                }
+            }
+            EXPECT_EQ(result.at<cv::Vec3d>(i, j), expected) << "pixel " << i << "," << j;
+        }
+    }
+}
+
+TEST(ExemplarRefineEuclidean, NonFiniteValueIsRejected) {
+    cv::Mat prediction(9, 9, CV_64FC3, cv::Scalar(0.5, 0.5, 0.5));
+    cv::Mat mask(9, 9, CV_8UC1, cv::Scalar(0));
+    mask.at<unsigned char>(4, 4) = 1;
+    prediction.at<cv::Vec3d>(0, 0)[1] = std::numeric_limits<double>::infinity();
+    ExemplarOptions options;
+    options.rule = ebsd_restore::ExemplarRule::kEuclideanPatch;
+    EXPECT_THROW(exemplar_refine(prediction, mask, options), std::invalid_argument);
 }

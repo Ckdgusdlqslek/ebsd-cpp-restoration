@@ -254,6 +254,15 @@ endif()
 add_executable(pipeline_benchmark src/pipeline_benchmark.cpp)
 target_link_libraries(pipeline_benchmark PRIVATE ebsd_core)
 
+# Spatial rotation (quarter turns)
+target_sources(ebsd_core PRIVATE src/spatial_rotation.cpp)
+
+add_executable(test_spatial_rotation tests/test_spatial_rotation.cpp)
+target_link_libraries(
+    test_spatial_rotation PRIVATE ebsd_core GTest::gtest_main
+)
+gtest_discover_tests(test_spatial_rotation)
+
 # Network input preparation (does not need ONNX Runtime)
 target_sources(ebsd_core PRIVATE src/network_input.cpp)
 
@@ -292,7 +301,9 @@ if(ONNXRUNTIME_ROOT
    AND EXISTS ${ONNXRUNTIME_ROOT}/include/onnxruntime_cxx_api.h)
     message(STATUS "ONNX Runtime found at ${ONNXRUNTIME_ROOT}")
 
-    add_library(ebsd_network src/network_runner.cpp)
+    add_library(
+        ebsd_network src/network_runner.cpp src/restoration_pipeline.cpp
+    )
     target_include_directories(
         ebsd_network SYSTEM PUBLIC ${ONNXRUNTIME_ROOT}/include
     )
@@ -324,6 +335,23 @@ if(ONNXRUNTIME_ROOT
         message(STATUS
             "models/ours_official_ft_best.onnx or the network fixture is "
             "missing: the ONNX comparison test is not registered.")
+    endif()
+
+    add_executable(pipeline_check src/pipeline_check.cpp)
+    target_link_libraries(pipeline_check PRIVATE ebsd_network)
+
+    set(PIPELINE_FIXTURE
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/ours_pipeline_fixture.json)
+    if(EXISTS ${PIPELINE_FIXTURE} AND EXISTS ${NETWORK_MODEL})
+        add_test(
+            NAME pipeline_onnx_notebook_fixture
+            COMMAND
+                ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/python/check_pipeline_parity.py
+                --exe $<TARGET_FILE:pipeline_check>
+                --model ${NETWORK_MODEL}
+                --fixture ${PIPELINE_FIXTURE}
+        )
     endif()
 else()
     message(STATUS

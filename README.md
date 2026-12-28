@@ -13,12 +13,14 @@ Implemented and tested:
 - Bunge Euler (normalized) to rotation matrix, passive convention.
 - Rotation angle between two orientations, without symmetry reduction.
 - Masked AMD over a 2D orientation map, in radians.
+- Chordal L2 mean of rotation matrices (SVD with determinant correction).
+- Rotation matrix to normalized Euler, with gimbal-lock handling.
 
-Not implemented: chordal mean, exemplar refinement, NS inpainting in
-rotation space, network inference.
+Not implemented: exemplar refinement, NS inpainting in rotation space,
+network inference, and the full test-time-augmentation pipeline.
 
-These checks compare C++ with an equation-based Python reference and with a
-small notebook-generated fixture. They do not reproduce any result of the
+These checks compare C++ with an equation-based Python reference and with
+small fixtures generated with the notebook's functions. They do not reproduce any result of the
 paper. See docs/equations_to_code.md for conventions and verification scope.
 
 ## Build and test
@@ -32,7 +34,7 @@ cmake --build build --parallel 2
 ctest --test-dir build --output-on-failure
 ```
 
-Expected: all tests pass (26 at the time of writing).
+Expected: all tests pass (43 at the time of writing).
 
 ## Layout
 

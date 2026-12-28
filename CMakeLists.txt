@@ -229,6 +229,15 @@ target_link_libraries(rotation_space_ns_check PRIVATE ebsd_core)
 
 set(NS_FIXTURE
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/rotation_space_ns_fixture.json)
+set(NS_PARITY_ARGS "")
+if(OpenCV_VERSION VERSION_LESS 4.10)
+    # opencv issue 25389: inpaint is wrong for holes touching the top or left
+    # image border before OpenCV 4.10.
+    list(APPEND NS_PARITY_ARGS --skip-top-left-border)
+    message(STATUS
+        "OpenCV ${OpenCV_VERSION} < 4.10: the rotation-space NS fixture skips "
+        "cases whose holes touch the top or left border.")
+endif()
 if(EXISTS ${NS_FIXTURE})
     add_test(
         NAME rotation_space_ns_notebook_fixture
@@ -237,5 +246,6 @@ if(EXISTS ${NS_FIXTURE})
             ${CMAKE_CURRENT_SOURCE_DIR}/python/check_ns_parity.py
             --exe $<TARGET_FILE:rotation_space_ns_check>
             --fixture ${NS_FIXTURE}
+            ${NS_PARITY_ARGS}
     )
 endif()

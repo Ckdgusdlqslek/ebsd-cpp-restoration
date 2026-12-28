@@ -87,3 +87,17 @@ add_test(
         ${CMAKE_CURRENT_SOURCE_DIR}/python/check_masked_amd_parity.py
         --exe $<TARGET_FILE:masked_amd_check>
 )
+
+# Notebook fixture comparison (registered only when the fixture exists)
+set(NOTEBOOK_AMD_FIXTURE
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/notebook_amd_fixture.json)
+if(EXISTS ${NOTEBOOK_AMD_FIXTURE})
+    add_test(
+        NAME masked_amd_notebook_fixture
+        COMMAND
+            ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/python/check_notebook_amd_fixture.py
+            --exe $<TARGET_FILE:masked_amd_check>
+            --fixture ${NOTEBOOK_AMD_FIXTURE}
+    )
+endif()

@@ -181,10 +181,11 @@ Notebook fixture:
   wrap-around and gimbal-region pixels), compared with the notebook pipeline
   euler_to_R_np, chordal_mean_np, R_to_euler_norm. Tolerance 1e-9.
 - Exemplar refinement, Euclidean (GPU) rule: 6 synthetic cases (190 refined
-  pixels) compared with a float64 numpy port of the notebook's torch function.
-  The reference is a port, not the notebook's output; tools/
-  export_exemplar_euclid_reference.py produces the notebook's own output for
-  the same inputs (tolerance 1e-6 for float32).
+  pixels). The reference output comes from the notebook's own source of
+  exemplar_patch_matching_torch (Cell 23, Jacobi mode), executed on a NumPy
+  stand-in for the torch operations it uses, in float32 (tolerance 1e-6).
+  It is not output from real PyTorch or a GPU; tools/
+  export_exemplar_euclid_reference.py produces that on the notebook side.
 - Exemplar refinement, misorientation rule: 6 synthetic random-map cases (hole blocks, scattered
   pixels, border holes, a line, different patch sizes and radii, and a case
   where T suppresses refinement), 145 refined pixels, compared exactly with

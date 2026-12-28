@@ -17,8 +17,10 @@ Implemented and tested:
 - Rotation matrix to normalized Euler, with gimbal-lock handling (eps = 0.02).
 - Test-time-augmentation fusion: per-pixel chordal mean of K predictions in
   the hole, observed pixels copied unchanged.
-- Exemplar refinement, omega = 0 variant (squared misorientation over the hole
-  positions of a 5x5 patch, search radius 20).
+- Exemplar refinement, omega = 0 variant, with two matching rules: the paper's
+  (squared misorientation over the hole positions of a 5x5 patch) and the
+  notebook's GPU rule (Euclidean Euler differences over the whole patch);
+  search radius 20.
 
 Not implemented: the network and its inference, the spatial rotation of
 inputs and predictions, Navier-Stokes inpainting in rotation space, and a GPU
@@ -35,10 +37,12 @@ paper, and they use no real EBSD scans or trained-model outputs.
 
 Two points to keep in mind:
 
-- The notebook has two exemplar implementations. The CPU version matches the
-  paper's equation and is what is ported here. The GPU version installed later
-  in the notebook uses a different distance (plain Euclidean differences over
-  the whole patch). Which one produced the paper's numbers is not established.
+- The notebook has two exemplar implementations. The paper's results were
+  produced with the GPU version, whose matching rule differs from the
+  equation printed in the paper (plain Euclidean differences over the whole
+  patch instead of squared misorientation over the hole positions). Both
+  rules are implemented here; the GPU rule's reference output is so far a
+  numpy port, not the notebook's own output.
 - The notebook defines a float32 and a float64 variant of its masked AMD; they
   differ by up to about 8e-7 rad on the test inputs.
 

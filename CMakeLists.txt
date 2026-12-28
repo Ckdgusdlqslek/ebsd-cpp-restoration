@@ -201,3 +201,16 @@ if(EXISTS ${EXEMPLAR_FIXTURE})
             --fixture ${EXEMPLAR_FIXTURE}
     )
 endif()
+
+set(EXEMPLAR_EUCLID_FIXTURE
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/exemplar_euclid_fixture.json)
+if(EXISTS ${EXEMPLAR_EUCLID_FIXTURE})
+    add_test(
+        NAME exemplar_euclid_fixture
+        COMMAND
+            ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/python/check_exemplar_parity.py
+            --exe $<TARGET_FILE:exemplar_refine_check>
+            --fixture ${EXEMPLAR_EUCLID_FIXTURE}
+    )
+endif()

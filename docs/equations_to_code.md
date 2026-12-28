@@ -225,7 +225,11 @@ matrix instead.
 Verification: 5 unit tests (uniform orientation, known pixels unchanged,
 empty hole, a hole between phi1 = 0.98 and phi1 = 0.02 that is filled near 0
 instead of 0.5, invalid inputs) and 6 synthetic cases (277 hole pixels)
-compared with the notebook function run on OpenCV 4.11.0. Tolerance 1e-5;
+compared with the notebook function run on OpenCV 4.11.0. Tolerance 2e-4;
 Euler channels 0 and 2 are compared circularly. The reference is float32;
-the C++ result is float64. A different OpenCV version could change the
-inpainting result slightly. No real EBSD data is involved.
+the C++ result is float64. The inpainting works on uint16 values, so one
+quantization step (about 3e-5 in a matrix entry) can change a normalized
+Euler value by up to about 1e-4; the first run on OpenCV 4.6.0 differed from
+the 4.11.0 reference by about 2e-5 at one pixel, consistent with that. A wrong
+inpainting radius changes the result by about 0.14, so the tolerance still
+catches real errors. No real EBSD data is involved.

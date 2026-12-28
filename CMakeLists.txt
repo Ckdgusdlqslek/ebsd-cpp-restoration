@@ -176,3 +176,28 @@ if(EXISTS ${TTA_FUSION_FIXTURE})
             --fixture ${TTA_FUSION_FIXTURE}
     )
 endif()
+
+# Exemplar refinement
+target_sources(ebsd_core PRIVATE src/exemplar_refinement.cpp)
+
+add_executable(test_exemplar_refinement tests/test_exemplar_refinement.cpp)
+target_link_libraries(
+    test_exemplar_refinement PRIVATE ebsd_core GTest::gtest_main
+)
+gtest_discover_tests(test_exemplar_refinement)
+
+add_executable(exemplar_refine_check src/exemplar_refine_check.cpp)
+target_link_libraries(exemplar_refine_check PRIVATE ebsd_core)
+
+set(EXEMPLAR_FIXTURE
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/exemplar_fixture.json)
+if(EXISTS ${EXEMPLAR_FIXTURE})
+    add_test(
+        NAME exemplar_notebook_fixture
+        COMMAND
+            ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/python/check_exemplar_parity.py
+            --exe $<TARGET_FILE:exemplar_refine_check>
+            --fixture ${EXEMPLAR_FIXTURE}
+    )
+endif()

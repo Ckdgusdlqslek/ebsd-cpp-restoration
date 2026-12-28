@@ -249,3 +249,7 @@ if(EXISTS ${NS_FIXTURE})
             ${NS_PARITY_ARGS}
     )
 endif()
+
+# Timing benchmark (not registered as a test)
+add_executable(pipeline_benchmark src/pipeline_benchmark.cpp)
+target_link_libraries(pipeline_benchmark PRIVATE ebsd_core)

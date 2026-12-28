@@ -75,3 +75,15 @@ target_link_libraries(
 )
 
 gtest_discover_tests(test_orientation_metrics)
+
+# Masked AMD Python/C++ parity
+add_executable(masked_amd_check src/masked_amd_check.cpp)
+target_link_libraries(masked_amd_check PRIVATE ebsd_core)
+
+add_test(
+    NAME masked_amd_python_cpp_parity
+    COMMAND
+        ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/python/check_masked_amd_parity.py
+        --exe $<TARGET_FILE:masked_amd_check>
+)

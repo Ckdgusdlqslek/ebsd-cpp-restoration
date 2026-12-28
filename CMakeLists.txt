@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs)
+find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs photo)
 find_package(GTest REQUIRED)
 
 add_executable(hello hello.cpp)
@@ -212,5 +212,30 @@ if(EXISTS ${EXEMPLAR_EUCLID_FIXTURE})
             ${CMAKE_CURRENT_SOURCE_DIR}/python/check_exemplar_parity.py
             --exe $<TARGET_FILE:exemplar_refine_check>
             --fixture ${EXEMPLAR_EUCLID_FIXTURE}
+    )
+endif()
+
+# Rotation-space Navier-Stokes inpainting
+target_sources(ebsd_core PRIVATE src/rotation_space_ns.cpp)
+
+add_executable(test_rotation_space_ns tests/test_rotation_space_ns.cpp)
+target_link_libraries(
+    test_rotation_space_ns PRIVATE ebsd_core GTest::gtest_main
+)
+gtest_discover_tests(test_rotation_space_ns)
+
+add_executable(rotation_space_ns_check src/rotation_space_ns_check.cpp)
+target_link_libraries(rotation_space_ns_check PRIVATE ebsd_core)
+
+set(NS_FIXTURE
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/rotation_space_ns_fixture.json)
+if(EXISTS ${NS_FIXTURE})
+    add_test(
+        NAME rotation_space_ns_notebook_fixture
+        COMMAND
+            ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/python/check_ns_parity.py
+            --exe $<TARGET_FILE:rotation_space_ns_check>
+            --fixture ${NS_FIXTURE}
     )
 endif()

@@ -21,11 +21,13 @@ Implemented and tested:
   (squared misorientation over the hole positions of a 5x5 patch) and the
   notebook's GPU rule (Euclidean Euler differences over the whole patch);
   search radius 20.
+- Navier-Stokes inpainting in rotation space (the notebook's ns_rotspace): the
+  nine rotation-matrix entries are inpainted with cv::inpaint(INPAINT_NS) and
+  projected back to the nearest rotation.
 
 Not implemented: the network and its inference, the spatial rotation of
-inputs and predictions, Navier-Stokes inpainting in rotation space, and a GPU
-version of the exemplar stage. No timing has been measured, and the exemplar
-code is not optimized.
+inputs and predictions, and a GPU version of the exemplar stage. No timing
+has been measured, and the exemplar code is not optimized.
 
 ## What the checks do and do not show
 
@@ -41,8 +43,7 @@ Two points to keep in mind:
   produced with the GPU version, whose matching rule differs from the
   equation printed in the paper (plain Euclidean differences over the whole
   patch instead of squared misorientation over the hole positions). Both
-  rules are implemented here; the GPU rule's reference output is so far a
-  numpy port, not the notebook's own output.
+  rules are implemented here; the default is the paper's equation.
 - The notebook defines a float32 and a float64 variant of its masked AMD; they
   differ by up to about 8e-7 rad on the test inputs.
 
@@ -51,7 +52,7 @@ full verification scope.
 
 ## Build and test
 
-Requirements: CMake 3.16+, a C++17 compiler, OpenCV, GoogleTest, Python 3.
+Requirements: CMake 3.16+, a C++17 compiler, OpenCV (with the photo module), GoogleTest, Python 3.
 The devcontainer installs them.
 
 ```bash
@@ -60,7 +61,7 @@ cmake --build build --parallel 2
 ctest --test-dir build --output-on-failure
 ```
 
-Expected: all tests pass (58 at the time of writing).
+Expected: all tests pass (68 at the time of writing).
 
 ## Layout
 

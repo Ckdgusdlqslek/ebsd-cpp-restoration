@@ -98,15 +98,24 @@ image (paper's exemplar equation). All hole pixels read the same input.
   unchanged, and a pixel without a valid source keeps its predicted value.
   The paper does not specify this; it follows the notebook's CPU version.
 
-Notebook caveat: the notebook has two implementations. The CPU version
-(Cell 13) uses the squared misorientation on the hole positions as above,
-which matches the paper's equation, and is what this repository ports. The
-GPU version (Cells 23/24, which Cell 24 installs under the same function
-name) sums plain squared Euclidean differences of the three Euler channels
-over the whole 5x5 patch, including known positions of the query patch. As
-read from the notebook, that is a different matching rule. Which of the two
-produced the paper's tables and the 23.5 ms refinement time is not
-established here.
+Two matching rules are implemented (ExemplarRule):
+
+- kMisorientationHoleOnly (default): the paper's equation above, ported from
+  the notebook's CPU version (Cell 13).
+- kEuclideanPatch: the notebook's GPU version (Cells 23/24, Jacobi update).
+  It sums squared differences of the three normalized Euler channels over the
+  whole 5x5 patch, including the known positions of the query patch, with no
+  angle wrap. The source only needs a known centre pixel; its patch may
+  contain hole pixels, whose predicted values are used. Candidates are
+  scanned in row-major order with strict "<".
+
+The author states that the paper's results were produced after the GPU
+version replaced the CPU version (Cell 24). The paper's exemplar equation
+therefore does not describe the rule that produced those results: it uses
+squared misorientation over the hole positions, the GPU code uses Euclidean
+Euler differences over the whole patch. On random maps the two rules pick
+different pixels almost everywhere, which says nothing about real EBSD data.
+The paper text, or the experiments, need to be aligned.
 
 ## Convention note: notebook rotation matrices
 
@@ -138,7 +147,7 @@ account for this.
 | Chordal mean tests and parity | tests/test_chordal_mean.cpp, src/chordal_mean_check.cpp, python/check_chordal_mean_parity.py |
 | Rotation to Euler tests and parity | tests/test_euler_conversion.cpp, src/rotation_to_euler_check.cpp, python/check_rotation_to_euler_parity.py |
 | TTA fusion tests and parity | tests/test_tta_fusion.cpp, src/tta_fusion_check.cpp, python/check_tta_fusion_parity.py |
-| Exemplar tests and parity | tests/test_exemplar_refinement.cpp, src/exemplar_refine_check.cpp, python/check_exemplar_parity.py |
+| Exemplar tests and parity | tests/test_exemplar_refinement.cpp, src/exemplar_refine_check.cpp, python/check_exemplar_parity.py, tools/export_exemplar_euclid_reference.py |
 | Notebook fixture comparison | python/check_notebook_amd_fixture.py |
 | Notebook fixtures | tests/data/*.json (AMD, chordal mean, rotation to Euler, TTA fusion, exemplar) |
 | Fixture export script | tools/export_notebook_amd_fixture.py |
@@ -171,7 +180,12 @@ Notebook fixture:
 - TTA fusion: 5 synthetic cases (K = 1 to 4, 194 hole pixels, including
   wrap-around and gimbal-region pixels), compared with the notebook pipeline
   euler_to_R_np, chordal_mean_np, R_to_euler_norm. Tolerance 1e-9.
-- Exemplar refinement: 6 synthetic random-map cases (hole blocks, scattered
+- Exemplar refinement, Euclidean (GPU) rule: 6 synthetic cases (190 refined
+  pixels) compared with a float64 numpy port of the notebook's torch function.
+  The reference is a port, not the notebook's output; tools/
+  export_exemplar_euclid_reference.py produces the notebook's own output for
+  the same inputs (tolerance 1e-6 for float32).
+- Exemplar refinement, misorientation rule: 6 synthetic random-map cases (hole blocks, scattered
   pixels, border holes, a line, different patch sizes and radii, and a case
   where T suppresses refinement), 145 refined pixels, compared exactly with
   the notebook's Cell 13 CPU function in float64. Smallest gap between the best
@@ -188,5 +202,5 @@ Notebook fixture:
 - NS inpainting in rotation space and network inference: not implemented.
 - The full inference pipeline (network passes, spatial rotation of inputs and
   predictions): only fusion and exemplar refinement are implemented.
-- GPU version of the exemplar stage and its timing: not implemented, not
-  measured.
+- GPU execution of the exemplar stage and its timing: not implemented, not
+  measured (the GPU matching rule itself is implemented on the CPU).

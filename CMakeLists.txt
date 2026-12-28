@@ -126,3 +126,28 @@ if(EXISTS ${CHORDAL_MEAN_FIXTURE})
             --fixture ${CHORDAL_MEAN_FIXTURE}
     )
 endif()
+
+# Rotation matrix to Euler
+target_sources(ebsd_core PRIVATE src/euler_conversion.cpp)
+
+add_executable(test_euler_conversion tests/test_euler_conversion.cpp)
+target_link_libraries(
+    test_euler_conversion PRIVATE ebsd_core GTest::gtest_main
+)
+gtest_discover_tests(test_euler_conversion)
+
+add_executable(rotation_to_euler_check src/rotation_to_euler_check.cpp)
+target_link_libraries(rotation_to_euler_check PRIVATE ebsd_core)
+
+set(ROTATION_TO_EULER_FIXTURE
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/rotation_to_euler_fixture.json)
+if(EXISTS ${ROTATION_TO_EULER_FIXTURE})
+    add_test(
+        NAME rotation_to_euler_notebook_fixture
+        COMMAND
+            ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/python/check_rotation_to_euler_parity.py
+            --exe $<TARGET_FILE:rotation_to_euler_check>
+            --fixture ${ROTATION_TO_EULER_FIXTURE}
+    )
+endif()

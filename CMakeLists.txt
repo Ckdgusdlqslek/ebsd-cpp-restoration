@@ -151,3 +151,28 @@ if(EXISTS ${ROTATION_TO_EULER_FIXTURE})
             --fixture ${ROTATION_TO_EULER_FIXTURE}
     )
 endif()
+
+# TTA fusion
+target_sources(ebsd_core PRIVATE src/tta_fusion.cpp)
+
+add_executable(test_tta_fusion tests/test_tta_fusion.cpp)
+target_link_libraries(
+    test_tta_fusion PRIVATE ebsd_core GTest::gtest_main
+)
+gtest_discover_tests(test_tta_fusion)
+
+add_executable(tta_fusion_check src/tta_fusion_check.cpp)
+target_link_libraries(tta_fusion_check PRIVATE ebsd_core)
+
+set(TTA_FUSION_FIXTURE
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/tta_fusion_fixture.json)
+if(EXISTS ${TTA_FUSION_FIXTURE})
+    add_test(
+        NAME tta_fusion_notebook_fixture
+        COMMAND
+            ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/python/check_tta_fusion_parity.py
+            --exe $<TARGET_FILE:tta_fusion_check>
+            --fixture ${TTA_FUSION_FIXTURE}
+    )
+endif()

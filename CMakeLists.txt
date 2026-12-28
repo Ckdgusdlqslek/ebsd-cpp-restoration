@@ -253,3 +253,80 @@ endif()
 # Timing benchmark (not registered as a test)
 add_executable(pipeline_benchmark src/pipeline_benchmark.cpp)
 target_link_libraries(pipeline_benchmark PRIVATE ebsd_core)
+
+# Network input preparation (does not need ONNX Runtime)
+target_sources(ebsd_core PRIVATE src/network_input.cpp)
+
+add_executable(test_network_input tests/test_network_input.cpp)
+target_link_libraries(
+    test_network_input PRIVATE ebsd_core GTest::gtest_main
+)
+gtest_discover_tests(test_network_input)
+
+add_executable(network_input_check src/network_input_check.cpp)
+target_link_libraries(network_input_check PRIVATE ebsd_core)
+
+set(NETWORK_FIXTURE
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/ours_network_fixture.json)
+if(EXISTS ${NETWORK_FIXTURE})
+    add_test(
+        NAME network_soft_mask_notebook_fixture
+        COMMAND
+            ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/python/check_network_parity.py
+            --mode soft
+            --exe $<TARGET_FILE:network_input_check>
+            --fixture ${NETWORK_FIXTURE}
+    )
+endif()
+
+# Network inference with ONNX Runtime (optional)
+set(ONNXRUNTIME_ROOT "" CACHE PATH
+    "ONNX Runtime release directory (contains include/ and lib/)")
+if(NOT ONNXRUNTIME_ROOT
+   AND EXISTS /opt/onnxruntime/include/onnxruntime_cxx_api.h)
+    set(ONNXRUNTIME_ROOT /opt/onnxruntime)
+endif()
+
+if(ONNXRUNTIME_ROOT
+   AND EXISTS ${ONNXRUNTIME_ROOT}/include/onnxruntime_cxx_api.h)
+    message(STATUS "ONNX Runtime found at ${ONNXRUNTIME_ROOT}")
+
+    add_library(ebsd_network src/network_runner.cpp)
+    target_include_directories(
+        ebsd_network SYSTEM PUBLIC ${ONNXRUNTIME_ROOT}/include
+    )
+    target_link_libraries(
+        ebsd_network PUBLIC ebsd_core
+        ${ONNXRUNTIME_ROOT}/lib/libonnxruntime.so
+    )
+    target_compile_options(
+        ebsd_network PRIVATE -Wall -Wextra -Wpedantic
+    )
+
+    add_executable(network_check src/network_check.cpp)
+    target_link_libraries(network_check PRIVATE ebsd_network)
+
+    set(NETWORK_MODEL
+        ${CMAKE_CURRENT_SOURCE_DIR}/models/ours_official_ft_best.onnx)
+    if(EXISTS ${NETWORK_FIXTURE} AND EXISTS ${NETWORK_MODEL})
+        add_test(
+            NAME network_onnx_notebook_fixture
+            COMMAND
+                ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/python/check_network_parity.py
+                --mode network
+                --exe $<TARGET_FILE:network_check>
+                --model ${NETWORK_MODEL}
+                --fixture ${NETWORK_FIXTURE}
+        )
+    else()
+        message(STATUS
+            "models/ours_official_ft_best.onnx or the network fixture is "
+            "missing: the ONNX comparison test is not registered.")
+    endif()
+else()
+    message(STATUS
+        "ONNX Runtime not found: network inference targets are skipped. "
+        "Set -DONNXRUNTIME_ROOT=<dir> to enable them.")
+endif()

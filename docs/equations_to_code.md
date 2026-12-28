@@ -81,6 +81,33 @@ back with rotation_to_euler, and keep observed pixels unchanged elsewhere
 are not inspected. The spatial rotation of the input and of the predictions
 (0, 90, 180, 270 degrees) is not part of this function.
 
+## Exemplar refinement (omega = 0)
+
+For every hole pixel i, copy the pixel s that minimizes
+
+  (1 / |Omega_i|) * sum over u in Omega_i of theta^2(f(i + u), f(s + u)),
+
+where Omega_i is the set of offsets u in the 5x5 patch with i + u in the hole,
+theta is the angular distance above, and s ranges over known pixels within
+Chebyshev distance 20 of i whose whole 5x5 patch is known and inside the
+image (paper's exemplar equation). All hole pixels read the same input.
+
+- Refinement runs only if the hole has more than T pixels (T = 0 in the paper).
+- Ties go to the first candidate in row-major order (strict "<").
+- Border: hole pixels closer than 2 pixels to the image border are left
+  unchanged, and a pixel without a valid source keeps its predicted value.
+  The paper does not specify this; it follows the notebook's CPU version.
+
+Notebook caveat: the notebook has two implementations. The CPU version
+(Cell 13) uses the squared misorientation on the hole positions as above,
+which matches the paper's equation, and is what this repository ports. The
+GPU version (Cells 23/24, which Cell 24 installs under the same function
+name) sums plain squared Euclidean differences of the three Euler channels
+over the whole 5x5 patch, including known positions of the query patch. As
+read from the notebook, that is a different matching rule. Which of the two
+produced the paper's tables and the 23.5 ms refinement time is not
+established here.
+
 ## Convention note: notebook rotation matrices
 
 The notebook's euler_norm_to_R returns D * R * D, where R is this
@@ -101,6 +128,7 @@ account for this.
 | Chordal mean | include/ebsd_restore/chordal_mean.hpp, src/chordal_mean.cpp |
 | Rotation to Euler | include/ebsd_restore/euler_conversion.hpp, src/euler_conversion.cpp |
 | TTA fusion | include/ebsd_restore/tta_fusion.hpp, src/tta_fusion.cpp |
+| Exemplar refinement | include/ebsd_restore/exemplar_refinement.hpp, src/exemplar_refinement.cpp |
 | Rotation unit tests | tests/test_rotation.cpp |
 | Masked AMD unit tests | tests/test_orientation_metrics.cpp |
 | Rotation parity CLI | src/rotation_check.cpp |
@@ -110,8 +138,9 @@ account for this.
 | Chordal mean tests and parity | tests/test_chordal_mean.cpp, src/chordal_mean_check.cpp, python/check_chordal_mean_parity.py |
 | Rotation to Euler tests and parity | tests/test_euler_conversion.cpp, src/rotation_to_euler_check.cpp, python/check_rotation_to_euler_parity.py |
 | TTA fusion tests and parity | tests/test_tta_fusion.cpp, src/tta_fusion_check.cpp, python/check_tta_fusion_parity.py |
+| Exemplar tests and parity | tests/test_exemplar_refinement.cpp, src/exemplar_refine_check.cpp, python/check_exemplar_parity.py |
 | Notebook fixture comparison | python/check_notebook_amd_fixture.py |
-| Notebook fixtures | tests/data/*.json (AMD, chordal mean, rotation to Euler, TTA fusion) |
+| Notebook fixtures | tests/data/*.json (AMD, chordal mean, rotation to Euler, TTA fusion, exemplar) |
 | Fixture export script | tools/export_notebook_amd_fixture.py |
 
 ## Verification scope
@@ -142,6 +171,12 @@ Notebook fixture:
 - TTA fusion: 5 synthetic cases (K = 1 to 4, 194 hole pixels, including
   wrap-around and gimbal-region pixels), compared with the notebook pipeline
   euler_to_R_np, chordal_mean_np, R_to_euler_norm. Tolerance 1e-9.
+- Exemplar refinement: 6 synthetic random-map cases (hole blocks, scattered
+  pixels, border holes, a line, different patch sizes and radii, and a case
+  where T suppresses refinement), 145 refined pixels, compared exactly with
+  the notebook's Cell 13 CPU function in float64. Smallest gap between the best
+  and second-best distance: about 3e-3, so float rounding cannot change the
+  choice.
 - The notebook also defines a float32 variant of calc_amd_masked. On the same
   inputs it differed from the float64 variant by up to 7.7e-7 rad. Which
   variant produced the paper's numbers is not established.
@@ -150,7 +185,8 @@ Notebook fixture:
 
 - Real EBSD maps, trained-model predictions, or any table of the paper.
 - Crystal symmetry reduction (the paper's metric does not use it).
-- Exemplar refinement, NS inpainting in rotation space, and network
-  inference: not implemented.
-- The full TTA pipeline (network passes, spatial rotation back, refinement):
-  only the fusion step is implemented.
+- NS inpainting in rotation space and network inference: not implemented.
+- The full inference pipeline (network passes, spatial rotation of inputs and
+  predictions): only fusion and exemplar refinement are implemented.
+- GPU version of the exemplar stage and its timing: not implemented, not
+  measured.

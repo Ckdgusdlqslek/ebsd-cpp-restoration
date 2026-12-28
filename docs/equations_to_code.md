@@ -205,3 +205,27 @@ Notebook fixture:
   predictions): only fusion and exemplar refinement are implemented.
 - GPU execution of the exemplar stage and its timing: not implemented, not
   measured (the GPU matching rule itself is implemented on the CPU).
+
+## Navier-Stokes inpainting in rotation space
+
+Source: the notebook's ns_rotspace (radius 3). Per-channel NS on Euler angles
+ignores the wrap-around of phi1 and phi2; this version works on the rotation
+matrix instead.
+
+1. Every pixel (including the hole fill value) is converted to a rotation
+   matrix. Each of the nine entries is mapped from [-1, 1] to uint16
+   (truncating, like numpy astype).
+2. Each entry image is inpainted with cv::inpaint(INPAINT_NS, radius) using
+   the hole mask.
+3. Hole pixels only: the nine values are mapped back to [-1, 1], re-projected
+   to the nearest rotation (SVD with determinant correction, i.e. the chordal
+   mean of one matrix), and converted to normalized Euler with eps = 0.02 and
+   clipped to [0, 1]. Known pixels are returned unchanged.
+
+Verification: 5 unit tests (uniform orientation, known pixels unchanged,
+empty hole, a hole between phi1 = 0.98 and phi1 = 0.02 that is filled near 0
+instead of 0.5, invalid inputs) and 6 synthetic cases (277 hole pixels)
+compared with the notebook function run on OpenCV 4.11.0. Tolerance 1e-5;
+Euler channels 0 and 2 are compared circularly. The reference is float32;
+the C++ result is float64. A different OpenCV version could change the
+inpainting result slightly. No real EBSD data is involved.

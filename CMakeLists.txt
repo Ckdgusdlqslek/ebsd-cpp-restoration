@@ -61,3 +61,17 @@ add_test(
         ${CMAKE_CURRENT_SOURCE_DIR}/python/check_rotation_parity.py
         --exe $<TARGET_FILE:rotation_check>
 )
+
+# Masked orientation metrics
+target_sources(ebsd_core PRIVATE src/orientation_metrics.cpp)
+
+add_executable(
+    test_orientation_metrics
+    tests/test_orientation_metrics.cpp
+)
+
+target_link_libraries(
+    test_orientation_metrics PRIVATE ebsd_core GTest::gtest_main
+)
+
+gtest_discover_tests(test_orientation_metrics)

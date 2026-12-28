@@ -88,10 +88,14 @@ cv::Mat inpaint_rotation_space_ns(
     cv::Mat mask255;
     mask.convertTo(mask255, CV_8UC1, 255.0);
 
+    // The nine entry images are independent, so they are inpainted in
+    // parallel; each call is the same cv::inpaint as in a serial loop.
     std::array<cv::Mat, 9> filled;
-    for (int c = 0; c < 9; ++c) {
-        cv::inpaint(components[c], mask255, filled[c], radius, cv::INPAINT_NS);
-    }
+    cv::parallel_for_(cv::Range(0, 9), [&](const cv::Range& range) {
+        for (int c = range.start; c < range.end; ++c) {
+            cv::inpaint(components[c], mask255, filled[c], radius, cv::INPAINT_NS);
+        }
+    });
 
     cv::Mat result = damaged.clone();
 

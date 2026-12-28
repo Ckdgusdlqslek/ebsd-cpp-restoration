@@ -138,6 +138,7 @@ cv::Mat exemplar_refine(
                     }
                 }
 
+                const double offset_count = static_cast<double>(offsets.size());
                 double best = std::numeric_limits<double>::infinity();
                 int best_i = -1;
                 int best_j = -1;
@@ -154,6 +155,7 @@ cv::Mat exemplar_refine(
                         }
 
                         double dist = 0.0;
+                        bool pruned = false;
                         if (euclidean) {
                             for (const auto& off : offsets) {
                                 const auto& p =
@@ -163,6 +165,10 @@ cv::Mat exemplar_refine(
                                 for (int c = 0; c < 3; ++c) {
                                     const double d = p[c] - q[c];
                                     dist += d * d;
+                                }
+                                if (dist >= best) {
+                                    pruned = true;
+                                    break;
                                 }
                             }
                         } else {
@@ -180,11 +186,21 @@ cv::Mat exemplar_refine(
                                 const double c = std::clamp((trace - 1.0) / 2.0, -1.0, 1.0);
                                 const double angle = std::acos(c);
                                 dist += angle * angle;
+                                // Terms are non-negative, so the final mean cannot
+                                // fall below the current best once the partial mean
+                                // has reached it. Pruned candidates would not pass
+                                // the strict "<" test, so the result is unchanged.
+                                if (dist / offset_count >= best) {
+                                    pruned = true;
+                                    break;
+                                }
                             }
-                            dist /= static_cast<double>(offsets.size());
+                            if (!pruned) {
+                                dist /= offset_count;
+                            }
                         }
 
-                        if (dist < best) {
+                        if (!pruned && dist < best) {
                             best = dist;
                             best_i = si;
                             best_j = sj;

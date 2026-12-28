@@ -101,3 +101,28 @@ if(EXISTS ${NOTEBOOK_AMD_FIXTURE})
             --fixture ${NOTEBOOK_AMD_FIXTURE}
     )
 endif()
+
+# Chordal mean
+target_sources(ebsd_core PRIVATE src/chordal_mean.cpp)
+
+add_executable(test_chordal_mean tests/test_chordal_mean.cpp)
+target_link_libraries(
+    test_chordal_mean PRIVATE ebsd_core GTest::gtest_main
+)
+gtest_discover_tests(test_chordal_mean)
+
+add_executable(chordal_mean_check src/chordal_mean_check.cpp)
+target_link_libraries(chordal_mean_check PRIVATE ebsd_core)
+
+set(CHORDAL_MEAN_FIXTURE
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/chordal_mean_fixture.json)
+if(EXISTS ${CHORDAL_MEAN_FIXTURE})
+    add_test(
+        NAME chordal_mean_python_cpp_parity
+        COMMAND
+            ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/python/check_chordal_mean_parity.py
+            --exe $<TARGET_FILE:chordal_mean_check>
+            --fixture ${CHORDAL_MEAN_FIXTURE}
+    )
+endif()

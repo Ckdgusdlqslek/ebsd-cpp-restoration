@@ -22,9 +22,10 @@ namespace ebsd_restore {
 // Inpainting works on 16-bit quantized matrix entries, so the result agrees
 // with an exact computation only to about 1e-4 (one quantization step).
 //
-// OpenCV before 4.10 inpaints wrongly where hole pixels touch the top or left
-// image border (opencv issue 25389). Results there differ from the notebook,
-// which ran on a newer OpenCV, by up to about 5e-3.
+// OpenCV before 4.10 inpaints wrongly where hole pixels are close to the top
+// or left image border (opencv issue 25389; seen up to 5 pixels from the
+// border). Results there differ from the notebook, which ran on a newer
+// OpenCV, by up to about 5e-3.
 cv::Mat inpaint_rotation_space_ns(
     const cv::Mat& damaged,
     const cv::Mat& mask,

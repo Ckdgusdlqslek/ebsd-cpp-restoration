@@ -11,9 +11,9 @@ namespace ebsd_restore {
 //
 // If sin(Phi) <= eps the matrix is treated as gimbal lock: phi2 is set to 0
 // and phi1 carries phi1 + phi2 (Phi near 0) or phi1 - phi2 (Phi near pi).
-// eps = 0.02 is the notebook's default; eps = 1e-6 is the rounding-level
-// setting. A larger eps changes the rotation by up to about eps in the
-// gimbal region.
+// eps = 0.02 is the paper's and the notebook's value; eps = 1e-6 is the
+// rounding-level setting. With eps = 0.02 this representative changes the
+// rotation by up to about 2.3 degrees (about 2 * asin(eps)).
 //
 // Angles are wrapped like numpy.mod, so a tiny negative angle can map to
 // exactly 1.0 (same rotation, different Euler value).

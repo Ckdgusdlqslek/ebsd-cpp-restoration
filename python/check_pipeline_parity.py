@@ -27,10 +27,14 @@ def main():
     parser.add_argument("--exe", required=True)
     parser.add_argument("--model", default="models/ours_official_ft_best.onnx")
     parser.add_argument("--fixture", default="tests/data/ours_pipeline_fixture.json")
-    parser.add_argument("--tta-max-angle", type=float, default=1e-3,
-                        help="largest allowed angle after fusion (rad)")
-    parser.add_argument("--final-bad-fraction", type=float, default=0.005,
-                        help="allowed fraction of hole pixels with angle > 1e-3 rad after refinement")
+    parser.add_argument("--tta-max-angle", type=float, default=2e-4,
+                        help="largest allowed angle after fusion (rad); the measured value on "
+                             "the first fixture is 4e-5, the difference between the notebook "
+                             "(PyTorch) and ONNX Runtime float32 arithmetic")
+    parser.add_argument("--final-bad-fraction", type=float, default=0.0,
+                        help="allowed fraction of hole pixels with angle > 1e-3 rad after "
+                             "refinement; 0 because both implementations copy the same source "
+                             "pixel, so only a different choice of source pixel can fail this")
     args = parser.parse_args()
 
     data = json.loads(Path(args.fixture).read_text())

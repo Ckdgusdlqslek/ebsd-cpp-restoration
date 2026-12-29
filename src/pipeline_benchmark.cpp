@@ -3,11 +3,21 @@
 // seed, random orientations (the values do not matter for the timing), hole
 // filled with 0.5, median over repeated runs after warm-up runs.
 //
+// With --model (needs a build with ONNX Runtime) the network stages are timed
+// too: one forward pass, and the whole restoration of the map (the network on
+// K rotated copies, fusion, and optionally exemplar refinement).
+//
 // Usage: pipeline_benchmark [--tta-k K] [--exemplar-reps N] [--ns-reps N]
+//                           [--model PATH] [--pipeline-reps N] [--ort-threads N]
 
 #include "ebsd_restore/exemplar_refinement.hpp"
 #include "ebsd_restore/rotation_space_ns.hpp"
 #include "ebsd_restore/tta_fusion.hpp"
+
+#ifdef EBSD_HAVE_NETWORK
+#include "ebsd_restore/network_runner.hpp"
+#include "ebsd_restore/restoration_pipeline.hpp"
+#endif
 
 #include <opencv2/core.hpp>
 #include <opencv2/core/utility.hpp>
@@ -19,6 +29,7 @@
 #include <functional>
 #include <iomanip>
 #include <iostream>
+#include <memory>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -129,6 +140,9 @@ struct Stage {
     int reps;
     int warmup;
     std::function<void()> run;
+    // false: run once with the default OpenCV thread count only (the network
+    // stages are dominated by ONNX Runtime, which has its own thread setting).
+    bool thread_sweep = true;
 };
 
 }  // namespace
@@ -138,6 +152,9 @@ int main(int argc, char* argv[]) {
         int tta_k = 4;
         int exemplar_reps = 3;
         int ns_reps = 5;
+        int pipeline_reps = 3;
+        int ort_threads = 0;
+        std::string model_path;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
             if (i + 1 >= argc) {
@@ -150,10 +167,28 @@ int main(int argc, char* argv[]) {
                 exemplar_reps = parse_positive(value, "--exemplar-reps");
             } else if (arg == "--ns-reps") {
                 ns_reps = parse_positive(value, "--ns-reps");
+            } else if (arg == "--pipeline-reps") {
+                pipeline_reps = parse_positive(value, "--pipeline-reps");
+            } else if (arg == "--ort-threads") {
+                ort_threads = std::stoi(value);
+                if (ort_threads < 0) {
+                    throw std::invalid_argument("--ort-threads must not be negative.");
+                }
+            } else if (arg == "--model") {
+                model_path = value;
             } else {
                 throw std::invalid_argument("Unknown option " + arg);
             }
         }
+#ifndef EBSD_HAVE_NETWORK
+        if (!model_path.empty()) {
+            throw std::invalid_argument(
+                "--model needs a build with ONNX Runtime (configure with "
+                "-DONNXRUNTIME_ROOT=<dir>).");
+        }
+        static_cast<void>(pipeline_reps);
+        static_cast<void>(ort_threads);
+#endif
 
         std::mt19937_64 rng(0);
         const cv::Mat mask = circular_hole_mask();
@@ -193,6 +228,37 @@ int main(int argc, char* argv[]) {
             sink = ebsd_restore::inpaint_rotation_space_ns(damaged, mask, 3);
         }});
 
+#ifdef EBSD_HAVE_NETWORK
+        std::unique_ptr<ebsd_restore::NetworkRunner> network;
+        ebsd_restore::PipelineOptions fuse_only;
+        ebsd_restore::PipelineOptions with_paper_rule;
+        ebsd_restore::PipelineOptions with_gpu_rule;
+        if (!model_path.empty()) {
+            network = std::make_unique<ebsd_restore::NetworkRunner>(model_path, ort_threads);
+            ebsd_restore::NetworkRunner* net = network.get();
+            const int rotations = std::min(tta_k, 4);
+            fuse_only.rotations = rotations;
+            fuse_only.refine = false;
+            with_paper_rule.rotations = rotations;
+            with_gpu_rule.rotations = rotations;
+            with_gpu_rule.exemplar.rule = ebsd_restore::ExemplarRule::kEuclideanPatch;
+            const std::string k = std::to_string(rotations);
+
+            stages.push_back({"network, 1 forward pass", pipeline_reps, 1, [&, net]() {
+                sink = net->predict(damaged, mask);
+            }, false});
+            stages.push_back({"restore K=" + k + ", fusion only", pipeline_reps, 1, [&, net]() {
+                sink = ebsd_restore::restore(*net, damaged, mask, fuse_only).refined;
+            }, false});
+            stages.push_back({"restore K=" + k + ", paper rule", pipeline_reps, 1, [&, net]() {
+                sink = ebsd_restore::restore(*net, damaged, mask, with_paper_rule).refined;
+            }, false});
+            stages.push_back({"restore K=" + k + ", GPU rule", pipeline_reps, 1, [&, net]() {
+                sink = ebsd_restore::restore(*net, damaged, mask, with_gpu_rule).refined;
+            }, false});
+        }
+#endif
+
         const int default_threads = cv::getNumThreads();
         std::vector<int> thread_counts = {1};
         if (default_threads > 1) {
@@ -209,14 +275,22 @@ int main(int argc, char* argv[]) {
 #endif
         std::cout << kSize << "x" << kSize << " map, " << hole_pixels << " hole pixels ("
                   << std::fixed << std::setprecision(1)
-                  << 100.0 * hole_pixels / (kSize * kSize) << "%), seed 0\n\n";
+                  << 100.0 * hole_pixels / (kSize * kSize) << "%), seed 0\n";
+        if (!model_path.empty()) {
+            std::cout << "network: " << model_path << ", ONNX Runtime intra-op threads "
+                      << (ort_threads == 0 ? std::string("auto") : std::to_string(ort_threads))
+                      << "\n";
+        }
+        std::cout << "\n";
         std::cout << std::left << std::setw(34) << "stage" << std::right
                   << std::setw(9) << "threads" << std::setw(12) << "median ms"
                   << std::setw(10) << "min ms" << std::setw(10) << "max ms"
                   << std::setw(6) << "reps" << std::setw(10) << "changed\n";
 
         for (const auto& stage : stages) {
-            for (const int threads : thread_counts) {
+            const std::vector<int> counts =
+                stage.thread_sweep ? thread_counts : std::vector<int>{default_threads};
+            for (const int threads : counts) {
                 cv::setNumThreads(threads);
                 std::cerr << "running " << stage.name << " with " << threads
                           << " thread(s)...\n";
@@ -235,6 +309,12 @@ int main(int argc, char* argv[]) {
         std::cout << "\nchanged = hole pixels whose value differs from the damaged map.\n"
                      "These are CPU times of unoptimized code. The paper's 23.5 ms "
                      "exemplar time\nwas measured with the notebook's GPU implementation.\n";
+        if (!model_path.empty()) {
+            std::cout << "The network stages run on the CPU through ONNX Runtime with the "
+                         "random map above, so the\npredictions are meaningless but the "
+                         "times are not. The OpenCV thread count does not apply to the "
+                         "network.\n";
+        }
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "Error: " << error.what() << '\n';

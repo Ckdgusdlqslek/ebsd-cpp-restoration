@@ -315,6 +315,10 @@ if(ONNXRUNTIME_ROOT
         ebsd_network PRIVATE -Wall -Wextra -Wpedantic
     )
 
+    # pipeline_benchmark times the network stages when --model is given
+    target_link_libraries(pipeline_benchmark PRIVATE ebsd_network)
+    target_compile_definitions(pipeline_benchmark PRIVATE EBSD_HAVE_NETWORK=1)
+
     add_executable(network_check src/network_check.cpp)
     target_link_libraries(network_check PRIVATE ebsd_network)
 
@@ -351,6 +355,21 @@ if(ONNXRUNTIME_ROOT
                 --exe $<TARGET_FILE:pipeline_check>
                 --model ${NETWORK_MODEL}
                 --fixture ${PIPELINE_FIXTURE}
+        )
+    endif()
+
+    # Second case: another map, other hole shapes, a hole touching the border
+    set(PIPELINE_FIXTURE_B
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/ours_pipeline_fixture_b.json)
+    if(EXISTS ${PIPELINE_FIXTURE_B} AND EXISTS ${NETWORK_MODEL})
+        add_test(
+            NAME pipeline_onnx_notebook_fixture_b
+            COMMAND
+                ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/python/check_pipeline_parity.py
+                --exe $<TARGET_FILE:pipeline_check>
+                --model ${NETWORK_MODEL}
+                --fixture ${PIPELINE_FIXTURE_B}
         )
     endif()
 else()

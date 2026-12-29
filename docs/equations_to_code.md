@@ -79,7 +79,8 @@ aligned predictions to rotation matrices, take their chordal mean, convert
 back with rotation_to_euler, and keep observed pixels unchanged elsewhere
 (paper: f_final = f_hat * M + f_obs * (1 - M)). Predictions outside the hole
 are not inspected. The spatial rotation of the input and of the predictions
-(0, 90, 180, 270 degrees) is not part of this function.
+(0, 90, 180, 270 degrees) is not part of this function; restore() does it
+(see docs/pipeline.md).
 
 ## Exemplar refinement (omega = 0)
 
@@ -92,7 +93,8 @@ theta is the angular distance above, and s ranges over known pixels within
 Chebyshev distance 20 of i whose whole 5x5 patch is known and inside the
 image (paper's exemplar equation). All hole pixels read the same input.
 
-- Refinement runs only if the hole has more than T pixels (T = 0 in the paper).
+- Refinement runs only if the hole has more than T pixels (T = 0 in the paper;
+  the notebook's pipeline, and restore(), use T = 300).
 - Ties go to the first candidate in row-major order (strict "<").
 - Border: hole pixels closer than 2 pixels to the image border are left
   unchanged, and a pixel without a valid source keeps its predicted value.
@@ -138,6 +140,11 @@ account for this.
 | Rotation to Euler | include/ebsd_restore/euler_conversion.hpp, src/euler_conversion.cpp |
 | TTA fusion | include/ebsd_restore/tta_fusion.hpp, src/tta_fusion.cpp |
 | Exemplar refinement | include/ebsd_restore/exemplar_refinement.hpp, src/exemplar_refinement.cpp |
+| Rotation-space NS | include/ebsd_restore/rotation_space_ns.hpp, src/rotation_space_ns.cpp |
+| Spatial rotation | include/ebsd_restore/spatial_rotation.hpp, src/spatial_rotation.cpp |
+| Network input | include/ebsd_restore/network_input.hpp, src/network_input.cpp |
+| Network inference (ONNX Runtime) | include/ebsd_restore/network_runner.hpp, src/network_runner.cpp |
+| Restoration pipeline | include/ebsd_restore/restoration_pipeline.hpp, src/restoration_pipeline.cpp |
 | Rotation unit tests | tests/test_rotation.cpp |
 | Masked AMD unit tests | tests/test_orientation_metrics.cpp |
 | Rotation parity CLI | src/rotation_check.cpp |
@@ -148,9 +155,15 @@ account for this.
 | Rotation to Euler tests and parity | tests/test_euler_conversion.cpp, src/rotation_to_euler_check.cpp, python/check_rotation_to_euler_parity.py |
 | TTA fusion tests and parity | tests/test_tta_fusion.cpp, src/tta_fusion_check.cpp, python/check_tta_fusion_parity.py |
 | Exemplar tests and parity | tests/test_exemplar_refinement.cpp, src/exemplar_refine_check.cpp, python/check_exemplar_parity.py, tools/export_exemplar_euclid_reference.py |
+| Rotation-space NS tests and parity | tests/test_rotation_space_ns.cpp, src/rotation_space_ns_check.cpp, python/check_ns_parity.py |
+| Spatial rotation tests | tests/test_spatial_rotation.cpp |
+| Network input tests and parity | tests/test_network_input.cpp, src/network_input_check.cpp, python/check_network_parity.py (--mode soft) |
+| Network inference parity | src/network_check.cpp, python/check_network_parity.py (--mode network) |
+| Pipeline parity | src/pipeline_check.cpp, python/check_pipeline_parity.py |
+| Timing benchmark | src/pipeline_benchmark.cpp |
 | Notebook fixture comparison | python/check_notebook_amd_fixture.py |
-| Notebook fixtures | tests/data/*.json (AMD, chordal mean, rotation to Euler, TTA fusion, exemplar) |
-| Fixture export script | tools/export_notebook_amd_fixture.py |
+| Notebook fixtures | tests/data/*.json (see tests/data/README.md) |
+| Fixture export scripts | tools/export_notebook_amd_fixture.py, tools/pipeline_fixture_maker.ipynb |
 
 ## Verification scope
 
@@ -195,16 +208,23 @@ Notebook fixture:
 - The notebook also defines a float32 variant of calc_amd_masked. On the same
   inputs it differed from the float64 variant by up to 7.7e-7 rad. Which
   variant produced the paper's numbers is not established.
+- Network input, network inference and the whole restoration pipeline (the
+  latter on two 128x128 crops of real test maps with the trained network):
+  see docs/pipeline.md.
 
 ## Not verified
 
-- Real EBSD maps, trained-model predictions, or any table of the paper.
+- Any table or figure of the paper. The only real EBSD data and trained-model
+  output used are one 64x64 network example and two 128x128 pipeline crops.
 - Crystal symmetry reduction (the paper's metric does not use it).
-- NS inpainting in rotation space and network inference: not implemented.
-- The full inference pipeline (network passes, spatial rotation of inputs and
-  predictions): only fusion and exemplar refinement are implemented.
-- GPU execution of the exemplar stage and its timing: not implemented, not
-  measured (the GPU matching rule itself is implemented on the CPU).
+- The paper-rule exemplar inside the full pipeline: the pipeline fixtures were
+  made with the notebook's GPU rule, so only that rule is compared there.
+- NS inpainting in rotation space is verified on its own; it is not part of
+  restore().
+- GPU execution: the exemplar stage has no GPU version (the GPU matching rule
+  itself runs on the CPU) and the network runs on the CPU. The timings in
+  docs/pipeline.md come from one 2-CPU machine and cannot be compared with the
+  paper's GPU timings.
 
 ## Navier-Stokes inpainting in rotation space
 
